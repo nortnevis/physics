@@ -23,6 +23,18 @@ struct Particle {
     Vector2 velocity = {0.f, 0.f};
 };
 
+struct semaphore {
+    semaphore(std::atomic_bool &f) : flag(f) {
+        while (flag.exchange(true, std::memory_order::relaxed))
+            ;
+        std::atomic_thread_fence(std::memory_order::acquire);
+    }
+    ~semaphore() { flag.store(false, std::memory_order::release); }
+
+  private:
+    std::atomic_bool &flag;
+};
+
 struct DoubleBuffer {
     // Reader func
     void wait() {
@@ -34,26 +46,24 @@ struct DoubleBuffer {
     // Reader func
     void notify() { ready_to_swap.store(true, std::memory_order::release); }
 
+    semaphore claim_wo_data() { return (appflag); }
+
     // Writer func
     void try2swap() {
-        while (flag.exchange(true, std::memory_order::relaxed))
-            ;
         if (!ready_to_swap.load(std::memory_order::relaxed)) {
-            flag.store(false, std::memory_order::relaxed);
             return;
         }
         std::atomic_thread_fence(std::memory_order::acquire);
         std::swap(ro_data, wo_data);
         std::atomic_thread_fence(std::memory_order::release);
         ready_to_swap.store(false, std::memory_order::relaxed);
-        flag.store(false, std::memory_order::relaxed);
     }
 
     // Handler func
-    void modify() {
-        while (ready_to_swap.load(std::memory_order::relaxed) || flag.exchange(true, std::memory_order::relaxed))
+    void modify_wo_data() {
+        while (ready_to_swap.load(std::memory_order::relaxed))
             ;
-        std::atomic_thread_fence(std::memory_order::acquire);
+        auto guard = claim_wo_data();
         try {
             wo_data.append_range(std::move(to_append));
         } catch (const std::exception &e) {
@@ -62,16 +72,15 @@ struct DoubleBuffer {
             std::println("Stack trace:\n{}", std::to_string(trace));
         }
         to_append.clear();
-        flag.store(false, std::memory_order::release);
     }
+
     std::vector<Particle> ro_data{};
     std::vector<Particle> wo_data{};
     std::vector<Particle> to_append{};
 
   private:
-    std::atomic_bool flag = false;
+    std::atomic_bool appflag = false;
     std::atomic_bool ready_to_swap = false;
-    std::atomic_bool ready_to_update = false;
 };
 
 namespace global {

@@ -71,5 +71,5 @@ m: ready == false
 m: echange
 m: acquire (see changes from reader and writer)
 
-but if reader stores true to read flag, then it does with release. And fence with aqcuire after relaxed while loop, checking for false ready flag. after fence we always guarantee, that ready is false
+but if reader stores true to read flag, then it does with release. And fence with acquire after relaxed while loop, checking for false ready flag. after fence we always guarantee, that ready is false
 

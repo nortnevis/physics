@@ -25,7 +25,7 @@ void gravity_system(std::stop_token token) noexcept {
         // TODO: add option to absorb energy from particles to borders
         // TODO: add option to remove borders
         // TODO: add option to loop topology
-        // TODO: Fix data race
+        auto opt_guard = d_buffer.claim_wo_data();
         for (auto &p : wo_data) {
             // Update velocity
             // TODO: move this block of code to another function like apply_force

@@ -6,7 +6,7 @@ namespace ph {
 void event_handling_loop(std::stop_token token) noexcept {
     auto &grid_param = global::config.grid_params;
     auto &templates = global::particles_templates;
-    auto &data = global::particles_data;
+    auto &d_buffer = global::particles_data;
     auto &to_append = global::particles_data.to_append;
 
     static double previous_time = GetTime();
@@ -32,7 +32,7 @@ void event_handling_loop(std::stop_token token) noexcept {
                         dust.pos.y += rand_float(-5.f, 5.f);
                     }
                     to_append.push_back(std::move(dust));
-                    data.modify();
+                    d_buffer.modify_wo_data();
                 }
             }
             prev = pos;
