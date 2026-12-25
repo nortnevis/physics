@@ -6,6 +6,12 @@
 
 Взаимодействие между частицами можно вычислять на видеокарте на основе таблицы переходов или конвеерного выполнения математических выражений, которые вносят вклад в результирующий вектор.
 
+===================
+benches:
+mutex: up 400'000, then stuck
+lockfree: 8'000'000 2 fps
+
+===================
 Circle traverse:
 Divide the data into a number of chunks equal to the number of subsystems.
 each chunk has it's own flag signalling that it's busy.
