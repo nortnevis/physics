@@ -4,19 +4,27 @@
 
 namespace ph {
 
+namespace {
+
 static Image canvas_image{};
 static Texture2D canvas_texture{};
+static size_t particles_num = 0;
+
+} // namespace
 
 namespace cpu {
 
 void draw_particles() noexcept {
     static auto &grid_params = global::config.grid_params;
-    static auto &data = global::particles_data;
+    static auto &d_buffer = global::particles_data;
+    static auto &ro_data = d_buffer.ro_data;
 
     // TODO: maybe make a shader?
     auto *pixels = (Color *)canvas_image.data;
     std::fill_n(pixels, canvas_image.width * canvas_image.height, get_particle_default_color(ParticleType::VOID));
-    for (const auto &particle : data) {
+    d_buffer.wait();
+    particles_num = ro_data.size();
+    for (const auto &particle : ro_data) {
         auto pixels_offset = as_offset(particle.pos);
         if (!pixels_offset) [[unlikely]] {
             continue;
@@ -24,6 +32,7 @@ void draw_particles() noexcept {
         assert(*pixels_offset < (size_t)grid_params.total);
         pixels[*pixels_offset] = particle.color;
     }
+    d_buffer.notify();
 
     UpdateTexture(canvas_texture, pixels);
     DrawTexture(canvas_texture, 0, 0, WHITE);
@@ -65,7 +74,7 @@ void render_loop() noexcept {
             cpu::draw_particles();
         }
 
-        DrawText(TextFormat("Particles: %i", global::particles_data.size()), 10, 40, 20, LIME);
+        DrawText(TextFormat("Particles: %i", particles_num), 10, 40, 20, LIME);
         ManualDrawFPS();
         ManualEndDrawing(); // apply fix for EndDrawing issue for vcpkg 6.0 version
     }

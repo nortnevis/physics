@@ -16,7 +16,9 @@ Color get_particle_default_color(ParticleType type) noexcept { return global::pa
 
 void init_particles() {
     test_assertions();
-    global::particles_data.reserve(global::config.grid_params.total);
+    global::particles_data.ro_data.reserve(global::config.grid_params.total);
+    global::particles_data.wo_data.reserve(global::config.grid_params.total);
+    global::particles_data.to_append.reserve(global::config.grid_params.total);
 
     global::particles_templates = std::vector<Particle>((int)ParticleType::_count);
     auto &templates = global::particles_templates;

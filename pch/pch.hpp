@@ -17,6 +17,7 @@
 #include <random>
 #include <ranges>
 #include <sstream>
+#include <stacktrace>
 #include <stop_token>
 #include <string>
 #include <thread>

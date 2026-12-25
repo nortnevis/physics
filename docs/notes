@@ -5,3 +5,71 @@
 Нам нужно хранить информацию об импульсе, скорости и температуре частиц. Так что мы обязаны для каждой частицы передавать данные. Но, мы можем создать отдельный буфер для хранения этих данных. Таким образом для расчёта физики мы будем использовать отдельный буфер. Для отрисовки объектов только сетку из типов частиц.
 
 Взаимодействие между частицами можно вычислять на видеокарте на основе таблицы переходов или конвеерного выполнения математических выражений, которые вносят вклад в результирующий вектор.
+
+Circle traverse:
+Divide the data into a number of chunks equal to the number of subsystems.
+each chunk has it's own flag signalling that it's busy.
+And we have a shared flag, that will signal about expanding container.
+
+How to access flags:
+Assume, that we have buffer with 10 elements.
+and we divide it into 3 chunks.
+Now our problem is to determine to which chunk the element belong.
+
+
+===============
+we write in multiple threads. Let's it be one for the start (figure out sync later)
+now we want reader to not read until a new data comes.
+reader has a prepareness flag.
+    let's draw a sequence:
+w: b.load(relaxed) == false => skip
+r: b.store(release)
+w: b.load(relaxed) == true synchronizes-wtih reader, then bufs're ready to be swapped
+there's no
+w: buf.exchange(strong)
+        Let's assume, that sequence-before links are formed by a work with buffers
+Then we need synchronizes-wtih link between writer and reader using one atomic operator
+then happens-before logic comes.
+    work in buffers: read, write and exchange buffers.
+synchronizes-wtih will be formed by an atomic flag indicating busyness.
+
+
+std::atomic_bool flag = false;
+std::vector<Data> data1;
+std::vector<Data> data2;
+
+// write data. we want to swap. but reader may still read the data. we wait until he signals.
+// reader toggles flag. and waits until it disabled again. so flag is the busyness.
+// writer finish the swap and toggles flag backward.
+// reader continues.
+
+// r:=1 => w:=swap => w:=0 => r:=read
+
+reader data read happens-before writer swap data
+swap data happens-before reader read data
+
+void writer() {
+	// modifies data;
+	if (flag.load(aqc)) {
+		std::swap(data1, data2);
+		flag.store(release);
+	} else {
+		continue work withing write buffer
+	}
+}
+
+void reader() {
+	while(flag.load(aqc)) {
+		sleep(target_time); // or do not sleep? There's only swap operation
+	}
+	// reads data;
+	ready.store(true, rel);
+}
+
+=================
+m: ready == false
+m: echange
+m: acquire (see changes from reader and writer)
+
+but if reader stores true to read flag, then it does with release. And fence with aqcuire after relaxed while loop, checking for false ready flag. after fence we always guarantee, that ready is false
+

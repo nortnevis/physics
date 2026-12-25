@@ -27,7 +27,7 @@ file(GLOB_RECURSE pch_files CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/pch/*.[hc]pp)
 
 add_library(pch STATIC ${pch_files})
 target_precompile_headers(pch PUBLIC pch/pch.hpp)
-target_link_libraries(pch PUBLIC raylib glfw OpenCL::OpenCL)
+target_link_libraries(pch PUBLIC raylib glfw OpenCL::OpenCL stdc++exp)
 cmake_print_variables(CMAKE_CXX_COMPILER_ID)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
   target_compile_options(pch PUBLIC /W4 /WX)

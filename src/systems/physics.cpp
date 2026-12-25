@@ -8,7 +8,8 @@ Vector2 _g_scaled = Vector2Scale(_g, global::config.pixel_scale_factor);
 auto &conf = global::config;
 
 void gravity_system(std::stop_token token) noexcept {
-    auto &data = global::particles_data;
+    auto &d_buffer = global::particles_data;
+    auto &wo_data = d_buffer.wo_data;
 
     static double prev_time = GetTime();
     while (!token.stop_requested()) {
@@ -25,7 +26,7 @@ void gravity_system(std::stop_token token) noexcept {
         // TODO: add option to remove borders
         // TODO: add option to loop topology
         // TODO: Fix data race
-        for (auto &p : data) {
+        for (auto &p : wo_data) {
             // Update velocity
             // TODO: move this block of code to another function like apply_force
             auto dv = Vector2Scale(_g_scaled, dt);
@@ -56,6 +57,7 @@ void gravity_system(std::stop_token token) noexcept {
             // Commit new position
             p.pos = Vector2Add(p.pos, delta_pos);
         }
+        d_buffer.try2swap();
     }
 }
 

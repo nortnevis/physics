@@ -12,6 +12,7 @@ std::expected<size_t, std::errc> as_offset(int x, int y) noexcept;
 std::expected<size_t, std::errc> as_offset(const Vector2 &pos) noexcept;
 
 // Entity with components
+// TODO: what if we implement SoA. We need benchmarks
 struct Particle {
     int id = 0;
     ParticleType type = ParticleType::VOID;
@@ -22,19 +23,61 @@ struct Particle {
     Vector2 velocity = {0.f, 0.f};
 };
 
-struct Buffer {
-    // TODO: Requirements:
-    // 1. each node contains vector with particles
-    // 2. each node will have atomic flag, signalling about modification of particles
-    // 3. each node has counter for particles
-    // 4. no lock, only swapping double buffers for modification (delete, editing)
-    struct Node {};
+struct DoubleBuffer {
+    // Reader func
+    void wait() {
+        while (ready_to_swap.load(std::memory_order::relaxed))
+            ;
+        std::atomic_thread_fence(std::memory_order::acquire);
+    }
+
+    // Reader func
+    void notify() { ready_to_swap.store(true, std::memory_order::release); }
+
+    // Writer func
+    void try2swap() {
+        while (flag.exchange(true, std::memory_order::relaxed))
+            ;
+        if (!ready_to_swap.load(std::memory_order::relaxed)) {
+            flag.store(false, std::memory_order::relaxed);
+            return;
+        }
+        std::atomic_thread_fence(std::memory_order::acquire);
+        std::swap(ro_data, wo_data);
+        std::atomic_thread_fence(std::memory_order::release);
+        ready_to_swap.store(false, std::memory_order::relaxed);
+        flag.store(false, std::memory_order::relaxed);
+    }
+
+    // Handler func
+    void modify() {
+        while (ready_to_swap.load(std::memory_order::relaxed) || flag.exchange(true, std::memory_order::relaxed))
+            ;
+        std::atomic_thread_fence(std::memory_order::acquire);
+        try {
+            wo_data.append_range(std::move(to_append));
+        } catch (const std::exception &e) {
+            auto trace = std::stacktrace::current(0);
+            std::println("Exception: {}", e.what());
+            std::println("Stack trace:\n{}", std::to_string(trace));
+        }
+        to_append.clear();
+        flag.store(false, std::memory_order::release);
+    }
+    std::vector<Particle> ro_data{};
+    std::vector<Particle> wo_data{};
+    std::vector<Particle> to_append{};
+
+  private:
+    std::atomic_bool flag = false;
+    std::atomic_bool ready_to_swap = false;
+    std::atomic_bool ready_to_update = false;
 };
 
 namespace global {
 
 inline std::vector<Particle> particles_templates{};
-inline std::vector<Particle> particles_data{};
+inline DoubleBuffer particles_data{};
 
 } // namespace global
 
