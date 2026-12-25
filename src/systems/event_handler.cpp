@@ -32,8 +32,8 @@ void event_handling_loop(std::stop_token token) noexcept {
                         dust.pos.y += rand_float(-5.f, 5.f);
                     }
                     to_append.push_back(std::move(dust));
-                    d_buffer.modify_wo_data();
                 }
+                d_buffer.modify_wo_data();
             }
             prev = pos;
         }

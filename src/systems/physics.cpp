@@ -9,9 +9,11 @@ auto &conf = global::config;
 
 void gravity_system(std::stop_token token) noexcept {
     auto &d_buffer = global::particles_data;
-    auto &wo_data = d_buffer.wo_data;
+    auto &wo = d_buffer.wo_data;
+    auto &ro = d_buffer.ro_data;
 
     static double prev_time = GetTime();
+    Particle *old = nullptr;
     while (!token.stop_requested()) {
         auto delta = GetTime() - prev_time;
         if (delta < conf.target_frame_time) {
@@ -26,36 +28,41 @@ void gravity_system(std::stop_token token) noexcept {
         // TODO: add option to remove borders
         // TODO: add option to loop topology
         auto opt_guard = d_buffer.claim_wo_data();
-        for (auto &p : wo_data) {
+        for (size_t i = 0; i < wo.size(); ++i) {
             // Update velocity
             // TODO: move this block of code to another function like apply_force
             auto dv = Vector2Scale(_g_scaled, dt);
-            p.velocity = Vector2Add(p.velocity, dv);
+            if (i >= ro.size()) {
+                old = &wo[i];
+            } else {
+                old = &ro[i];
+            }
+            wo[i].velocity = Vector2Add(old->velocity, dv);
 
             // Update position
-            auto delta_pos = Vector2Scale(p.velocity, dt);
-            auto new_pos = Vector2Add(p.pos, delta_pos);
+            auto delta_pos = Vector2Scale(wo[i].velocity, dt);
+            auto new_pos = Vector2Add(old->pos, delta_pos);
             // TODO: check if we can optimize it by creating loops for every condition block
             if (new_pos.y >= conf.grid_params.height) {
-                p.velocity.y *= -1.f;
+                wo[i].velocity.y *= -1.f;
                 delta_pos.y -= new_pos.y - conf.grid_params.height;
             }
             if (new_pos.y < 0) {
-                p.velocity.y *= -1.f;
+                wo[i].velocity.y *= -1.f;
                 delta_pos.y -= new_pos.y;
             }
 
             if (new_pos.x >= conf.grid_params.width) {
-                p.velocity.x *= -1.f;
+                wo[i].velocity.x *= -1.f;
                 delta_pos.x -= new_pos.x - conf.grid_params.width;
             }
             if (new_pos.x < 0) {
-                p.velocity.x *= -1.f;
+                wo[i].velocity.x *= -1.f;
                 delta_pos.x -= new_pos.x;
             }
 
             // Commit new position
-            p.pos = Vector2Add(p.pos, delta_pos);
+            wo[i].pos = Vector2Add(old->pos, delta_pos);
         }
         d_buffer.try2swap();
     }
