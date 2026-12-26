@@ -56,7 +56,7 @@ struct DoubleBuffer {
         }
         std::atomic_thread_fence(std::memory_order::acquire);
         if (wo_data.size() > ro_data.size()) {
-            std::ranges::copy(wo_data.begin() + ro_data.size(), wo_data.end(), std::back_inserter(ro_data));
+            ro_data.insert(ro_data.end(), wo_data.begin() + ro_data.size(), wo_data.end());
         } else if (wo_data.size() < ro_data.size()) {
             ro_data.erase(ro_data.begin() + wo_data.size(), ro_data.end());
         }
