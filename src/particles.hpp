@@ -24,6 +24,7 @@ struct Particle {
 };
 
 struct semaphore {
+    // TODO: delete copy and move ctors
     semaphore(std::atomic_bool &f) : flag(f) {
         while (flag.exchange(true, std::memory_order::relaxed))
             ;

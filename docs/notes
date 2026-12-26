@@ -10,6 +10,7 @@
 benches:
 mutex: up 400'000, then stuck
 lockfree: 8'000'000 2 fps
+no sync: up to 40'000'000 3 fps
 
 ===================
 Circle traverse:
