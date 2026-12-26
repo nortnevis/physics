@@ -51,3 +51,7 @@
 
 #include "config.hpp"
 #include "utils.hpp"
+
+namespace ph {
+using namespace std::chrono_literals;
+}

@@ -9,8 +9,6 @@ void event_handling_loop(std::stop_token token) noexcept {
     auto &d_buffer = global::particles_data;
     auto &to_append = global::particles_data.to_append;
 
-    static double previous_time = GetTime();
-
     Vector2 prev{0.f, 0.f};
     while (!token.stop_requested()) {
         PollInputEvents();
@@ -37,12 +35,7 @@ void event_handling_loop(std::stop_token token) noexcept {
             }
             prev = pos;
         }
-
-        auto delta = GetTime() - previous_time;
-        if (delta < global::config.target_frame_time) {
-            WaitTime(global::config.target_frame_time - delta);
-        }
-        previous_time = GetTime();
+        std::this_thread::sleep_for(global::config.target_frame_time * 1s);
     }
     std::println("Stop event handling.");
 }
