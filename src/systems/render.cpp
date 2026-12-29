@@ -94,7 +94,7 @@ void ManualEndDrawing() noexcept {
     // handle frame rate limits
     auto delta = GetTime() - previous_time;
     if (delta < global::config.target_frame_time) {
-        WaitTime(global::config.target_frame_time - delta);
+        WaitTime(std::min(global::config.target_frame_time, global::config.target_frame_time - delta));
     }
     current_fps = std::lround(1.0 / (GetTime() - previous_time));
     previous_time = GetTime();

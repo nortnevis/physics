@@ -17,7 +17,7 @@ void gravity_system(std::stop_token token) noexcept {
     while (!token.stop_requested()) {
         auto delta = GetTime() - prev_time;
         if (delta < conf.target_frame_time) {
-            WaitTime(conf.target_frame_time - delta);
+            WaitTime(std::min(conf.target_frame_time, conf.target_frame_time - delta));
             delta = GetTime() - prev_time;
         }
         prev_time = GetTime();

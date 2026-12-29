@@ -20,7 +20,7 @@ void ManualEndDrawing() {
     // handle frame rate limits
     auto delta = GetTime() - previous_time;
     if (delta < target_time) {
-        WaitTime(target_time - delta);
+        WaitTime(std::min(target_time, target_time - delta));
     }
     current_fps = std::lround(1.0 / (GetTime() - previous_time));
     previous_time = GetTime();
@@ -55,4 +55,3 @@ void render_loop(std::vector<cl_uint> &pixels, int width, int height, float scal
 
     UnloadTexture(texture);
 }
-
