@@ -42,6 +42,11 @@ add_executable(app ${hpp_files} ${cpp_files})
 target_precompile_headers(app REUSE_FROM pch)
 target_link_libraries(app PRIVATE pch)
 
+add_executable(double_buffer tests/double_buffer.cpp)
+target_include_directories(double_buffer PRIVATE src)
+target_precompile_headers(double_buffer REUSE_FROM pch)
+target_link_libraries(double_buffer PRIVATE pch)
+
 if(EXISTS "${PROJECT_SOURCE_DIR}/snippets/")
   add_subdirectory(snippets)
 endif()

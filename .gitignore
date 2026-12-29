@@ -22,6 +22,8 @@
 !/src/**
 !/pch
 !/pch/**
+!/tests/
+!/tests/**
 !/snippets
 !/snippets/**
 !/docs
