@@ -16,7 +16,7 @@ std::expected<size_t, std::errc> as_offset(const Vector2 &pos) noexcept;
 // Entity with components
 // TODO: what if we implement SoA. We need benchmarks
 struct Particle {
-    int id = 0;
+    size_t id = 0;
     ParticleType type = ParticleType::VOID;
     Vector2 pos = {0, 0};
     Color color = BLACK;

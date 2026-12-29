@@ -2,70 +2,112 @@
 
 namespace ph {
 
-struct semaphore {
-    // TODO: delete copy and move ctors
-    semaphore(std::atomic_bool &f) : flag(f) {
-        while (flag.exchange(true, std::memory_order::relaxed))
+template <typename T> class alignas(64) DoubleBuffer {
+    struct State {
+        int8_t rid = 0;
+        int8_t wid = 1;
+        bool busy = false;
+
+      private:
+        int8_t _pad = -1;
+    };
+    struct ReaderSemaphore {
+        std::vector<T> &get_data() { return buffer.m_data[buff_id]; }
+
+        ReaderSemaphore(DoubleBuffer &buffer) : buffer(buffer) {
+            State s = buffer.m_state.load(std::memory_order::relaxed);
+            State new_s;
+            for (;;) {
+                new_s = s;
+                new_s.busy = true;
+                if (buffer.m_state.compare_exchange_strong(s, new_s, std::memory_order::acq_rel,
+                                                           std::memory_order::relaxed)) {
+                    break;
+                }
+            }
+            buff_id = new_s.rid;
+        }
+        ~ReaderSemaphore() {
+            State s = buffer.m_state.load(std::memory_order::relaxed);
+            State new_s;
+            for (;;) {
+                new_s = s;
+                new_s.busy = false;
+                if (buffer.m_state.compare_exchange_strong(s, new_s, std::memory_order::acq_rel,
+                                                           std::memory_order::relaxed)) {
+                    break;
+                }
+            }
+        }
+
+      private:
+        DoubleBuffer<T> &buffer;
+        int8_t buff_id;
+    };
+    friend struct ReaderSemaphore;
+
+  public:
+    DoubleBuffer() { static_assert(sizeof(State) == 4); }
+    DoubleBuffer(const DoubleBuffer &) = delete;
+    DoubleBuffer(DoubleBuffer &&) = delete;
+    ~DoubleBuffer() = default;
+
+    void reserve(size_t capacity) {
+        for (auto &vec : m_data) {
+            vec.reserve(capacity);
+        }
+    }
+
+    ReaderSemaphore borrow_to_read() {
+        ReaderSemaphore semaphore(*this);
+        return semaphore;
+    }
+
+    std::tuple<std::vector<T> &, const std::vector<T> &> borrow_to_write() {
+        State s = m_state.load(std::memory_order::relaxed);
+        if (need_to_append.load(std::memory_order::relaxed)) {
+            std::atomic_thread_fence(std::memory_order::acquire);
+            m_data[s.wid].append_range(m_to_append | std::views::as_rvalue);
+            need_to_append.store(false, std::memory_order::release);
+        }
+
+        State new_s;
+        for (;;) {
+            new_s = s;
+            if (s.busy) [[unlikely]] {
+                break;
+            }
+            std::swap(new_s.rid, new_s.wid);
+
+            if (m_state.compare_exchange_strong(s, new_s, std::memory_order::acq_rel, std::memory_order::relaxed)) {
+                break;
+            }
+        }
+        return {m_data[new_s.wid], m_data[new_s.rid]};
+    }
+
+    void add(std::vector<T> &&new_data) {
+        while (need_to_append.load(std::memory_order::relaxed))
             ;
         std::atomic_thread_fence(std::memory_order::acquire);
+        m_to_append.append_range(std::move(new_data));
+        need_to_append.store(true, std::memory_order::release);
+        return;
     }
-    ~semaphore() { flag.store(false, std::memory_order::release); }
 
   private:
-    std::atomic_bool &flag;
+    std::vector<T> m_to_append;
+    std::vector<T> m_data[2] = {};
+    alignas(64) std::atomic<State> m_state{};
+    alignas(64) std::atomic_bool need_to_append = false;
 };
-template <typename T> struct DoubleBuffer {
-    // Reader func
-    void wait() {
-        while (ready_to_swap.load(std::memory_order::relaxed))
-            ;
-        std::atomic_thread_fence(std::memory_order::acquire);
-    }
 
-    // Reader func
-    void notify() { ready_to_swap.store(true, std::memory_order::release); }
-
-    semaphore claim_wo_data() { return (appflag); }
-
-    // Writer func
-    void try2swap() {
-        if (!ready_to_swap.load(std::memory_order::relaxed)) {
-            return;
-        }
-        std::atomic_thread_fence(std::memory_order::acquire);
-        if (wo_data.size() > ro_data.size()) {
-            ro_data.insert(ro_data.end(), wo_data.begin() + ro_data.size(), wo_data.end());
-        } else if (wo_data.size() < ro_data.size()) {
-            ro_data.erase(ro_data.begin() + wo_data.size(), ro_data.end());
-        }
-        assert(wo_data.size() == ro_data.size());
-        std::swap(ro_data, wo_data);
-        std::atomic_thread_fence(std::memory_order::release);
-        ready_to_swap.store(false, std::memory_order::relaxed);
-    }
-
-    // Handler func
-    void modify_wo_data() {
-        while (ready_to_swap.load(std::memory_order::relaxed))
-            ;
-        auto guard = claim_wo_data();
-        try {
-            wo_data.append_range(std::move(to_append));
-        } catch (const std::exception &e) {
-            auto trace = std::stacktrace::current(0);
-            std::println("Exception: {}", e.what());
-            std::println("Stack trace:\n{}", std::to_string(trace));
-        }
-        to_append.clear();
-    }
-
-    std::vector<T> ro_data{};
-    std::vector<T> wo_data{};
-    std::vector<T> to_append{};
-
-  private:
-    std::atomic_bool appflag = false;
-    std::atomic_bool ready_to_swap = false;
-};
+// enum class Tag : int8_t {
+//         Free = 0,
+//         Reader,
+//         Writer,
+//         _Count,
+//     };
+//
 
 } // namespace ph

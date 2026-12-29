@@ -7,9 +7,11 @@ void event_handling_loop(std::stop_token token) noexcept {
     auto &grid_param = global::config.grid_params;
     auto &templates = global::particles_templates;
     auto &d_buffer = global::particles_data;
-    auto &to_append = global::particles_data.to_append;
 
     Vector2 prev{0.f, 0.f};
+    size_t id = 0;
+    std::vector<Particle> to_append;
+    to_append.reserve(global::config.spawn_intensivity);
     while (!token.stop_requested()) {
         PollInputEvents();
 
@@ -20,10 +22,9 @@ void event_handling_loop(std::stop_token token) noexcept {
             }
             if (pos.x < grid_param.width && pos.y < grid_param.height) {
                 // TODO: add mouse scrolling to change magnifier
-                int magnifier = 100'000;
-                for (int i = 0; i < 1 + (magnifier - 1) * alt; ++i) {
+                for (int i = 0; i < global::config.spawn_intensivity * alt; ++i) {
                     auto dust = templates[(int)ParticleType::DUST];
-                    dust.id = to_append.size(); // TODO: Make unique
+                    dust.id = id++;
                     dust.pos = pos;
                     if (alt) {
                         dust.pos.x += rand_float(-5.f, 5.f);
@@ -31,7 +32,8 @@ void event_handling_loop(std::stop_token token) noexcept {
                     }
                     to_append.push_back(std::move(dust));
                 }
-                d_buffer.modify_wo_data();
+                d_buffer.add(std::move(to_append));
+                to_append.clear();
             }
             prev = pos;
         }
