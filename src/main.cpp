@@ -14,8 +14,10 @@ int main(int, char **) {
         conf.grid_params.width = conf.screen_width;
         conf.grid_params.height = conf.screen_height;
         conf.grid_params.total = conf.screen_width * conf.screen_height;
-        std::println("Config:\n\twidth: {}\n\theight: {}\n\tfps: {}\n\ttitle: {}", conf.screen_width,
-                     conf.screen_height, conf.fps, conf.title);
+        conf.pixel_scale_factor = 20.0f; // 20.0f;
+        conf.spawn_intensivity = 1'000'000;
+        std::println("Config:\n\twidth: {}\n\theight: {}\n\tfps: {}\n\ttitle: {}\n\tpixel scale factor: {}",
+                     conf.screen_width, conf.screen_height, conf.fps, conf.title, conf.pixel_scale_factor);
         std::println("\taddr: {}", (void *)&conf);
         InitWindow(conf.screen_width, conf.screen_height, conf.title.c_str());
         SetTargetFPS(conf.fps);

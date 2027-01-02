@@ -9,6 +9,7 @@ namespace {
 static Image canvas_image{};
 static Texture2D canvas_texture{};
 static size_t particles_num = 0;
+static size_t offset_errors = 0;
 
 } // namespace
 
@@ -32,6 +33,7 @@ void draw_particles() noexcept {
     for (const auto &particle : data) {
         auto pixels_offset = as_offset(particle.pos);
         if (!pixels_offset) [[unlikely]] {
+            ++offset_errors;
             continue;
         }
         assert(*pixels_offset < (size_t)grid_params.total);
@@ -80,6 +82,7 @@ void render_loop() noexcept {
         }
 
         DrawText(TextFormat("Particles: %i", particles_num), 10, 40, 20, LIME);
+        DrawText(TextFormat("Offset errors: %i", offset_errors), 400, 40, 20, LIME);
         ManualDrawFPS();
         ManualEndDrawing(); // apply fix for EndDrawing issue for vcpkg 6.0 version
     }
