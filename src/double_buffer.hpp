@@ -3,10 +3,15 @@
 namespace ph {
 
 template <typename T> class alignas(64) DoubleBuffer {
+    enum class ReaderFlag : int8_t {
+        Unseen = 0,
+        Busy,
+        Free,
+    };
     struct State {
         int8_t rid = 0;
         int8_t wid = 1;
-        bool busy = false;
+        ReaderFlag flag = ReaderFlag::Unseen;
 
       private:
         int8_t _pad = -1;
@@ -16,10 +21,15 @@ template <typename T> class alignas(64) DoubleBuffer {
 
         ReaderSemaphore(DoubleBuffer &buffer) : buffer(buffer) {
             State s = buffer.m_state.load(std::memory_order::relaxed);
+            buff_id = s.rid;
+            if (s.flag == ReaderFlag::Free) {
+                seen = true;
+                return;
+            }
             State new_s;
             for (;;) {
                 new_s = s;
-                new_s.busy = true;
+                new_s.flag = ReaderFlag::Busy;
                 if (buffer.m_state.compare_exchange_strong(s, new_s, std::memory_order::acq_rel,
                                                            std::memory_order::relaxed)) {
                     break;
@@ -29,10 +39,13 @@ template <typename T> class alignas(64) DoubleBuffer {
         }
         ~ReaderSemaphore() {
             State s = buffer.m_state.load(std::memory_order::relaxed);
+            if (s.flag == ReaderFlag::Free) {
+                return;
+            }
             State new_s;
             for (;;) {
                 new_s = s;
-                new_s.busy = false;
+                new_s.flag = ReaderFlag::Free;
                 if (buffer.m_state.compare_exchange_strong(s, new_s, std::memory_order::acq_rel,
                                                            std::memory_order::relaxed)) {
                     break;
@@ -40,9 +53,12 @@ template <typename T> class alignas(64) DoubleBuffer {
             }
         }
 
+      public:
+        bool seen = false;
+
       private:
         DoubleBuffer<T> &buffer;
-        int8_t buff_id;
+        int8_t buff_id = -1;
     };
     friend struct ReaderSemaphore;
 
@@ -67,21 +83,32 @@ template <typename T> class alignas(64) DoubleBuffer {
         State s = m_state.load(std::memory_order::relaxed);
         if (need_to_append.load(std::memory_order::relaxed)) {
             std::atomic_thread_fence(std::memory_order::acquire);
-            m_data[s.wid].append_range(m_to_append | std::views::as_rvalue);
+            {
+                std::lock_guard lock(m_mtx);
+                m_data[s.wid].append_range(std::move(m_to_append) | std::views::as_rvalue);
+                m_to_append.clear();
+            }
             need_to_append.store(false, std::memory_order::release);
         }
 
         State new_s;
         for (;;) {
             new_s = s;
-            if (s.busy) [[unlikely]] {
+            if (s.flag == ReaderFlag::Busy) [[unlikely]] {
                 break;
             }
-            std::swap(new_s.rid, new_s.wid);
+            new_s.flag = ReaderFlag::Unseen;
+            new_s.wid = s.rid;
+            new_s.rid = s.wid;
 
             if (m_state.compare_exchange_strong(s, new_s, std::memory_order::acq_rel, std::memory_order::relaxed)) {
                 break;
             }
+        }
+        if (m_data[new_s.wid].size() < m_data[new_s.rid].size()) [[unlikely]] {
+            auto &dst = m_data[new_s.wid];
+            auto &src = m_data[new_s.rid];
+            dst.insert(dst.end(), src.begin() + dst.size(), src.end());
         }
         return {m_data[new_s.wid], m_data[new_s.rid]};
     }
@@ -90,7 +117,10 @@ template <typename T> class alignas(64) DoubleBuffer {
         while (need_to_append.load(std::memory_order::relaxed))
             ;
         std::atomic_thread_fence(std::memory_order::acquire);
-        m_to_append.append_range(std::move(new_data));
+        {
+            std::lock_guard lock(m_mtx);
+            m_to_append.append_range(std::move(new_data) | std::views::as_rvalue);
+        }
         need_to_append.store(true, std::memory_order::release);
         return;
     }
@@ -98,6 +128,7 @@ template <typename T> class alignas(64) DoubleBuffer {
   private:
     std::vector<T> m_to_append;
     std::vector<T> m_data[2] = {};
+    std::mutex m_mtx;
     alignas(64) std::atomic<State> m_state{};
     alignas(64) std::atomic_bool need_to_append = false;
 };

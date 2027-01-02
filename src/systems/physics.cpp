@@ -13,11 +13,8 @@ void gravity_system(std::stop_token token) noexcept {
     static double prev_time = GetTime();
     while (!token.stop_requested()) {
         auto delta = GetTime() - prev_time;
-        if (delta < conf.target_frame_time) {
-            WaitTime(std::min(conf.target_frame_time, conf.target_frame_time - delta));
-            delta = GetTime() - prev_time;
-        }
         prev_time = GetTime();
+        global::processing_time.store(delta, std::memory_order::relaxed);
         float dt = (float)delta;
         auto dv = Vector2Scale(_g_scaled, dt);
         // TODO: add physics of density and overlaying paritles on each other

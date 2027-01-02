@@ -22,7 +22,7 @@ void event_handling_loop(std::stop_token token) noexcept {
             }
             if (pos.x < grid_param.width && pos.y < grid_param.height) {
                 // TODO: add mouse scrolling to change magnifier
-                for (int i = 0; i < global::config.spawn_intensivity * alt; ++i) {
+                for (int i = 0; i < 1 + (alt * (global::config.spawn_intensivity - 1)); ++i) {
                     auto dust = templates[(int)ParticleType::DUST];
                     dust.id = id++;
                     dust.pos = pos;

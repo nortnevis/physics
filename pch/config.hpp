@@ -23,7 +23,7 @@ struct Config {
     Mode mode = Mode::CPU;
     GridParams grid_params;
     float pixel_scale_factor = 10.0f;
-    int spawn_intensivity = 100'000;
+    int spawn_intensivity = 1000'000;
 
     inline void update_fps(int fps) {
         this->fps = fps;

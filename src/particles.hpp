@@ -29,6 +29,7 @@ namespace global {
 
 inline std::vector<Particle> particles_templates{};
 inline DoubleBuffer<Particle> particles_data{};
+inline std::atomic<double> processing_time = 0;
 
 } // namespace global
 

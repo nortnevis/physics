@@ -21,7 +21,13 @@ void draw_particles() noexcept {
     // TODO: maybe make a shader?
     auto *pixels = (Color *)canvas_image.data;
     std::fill_n(pixels, canvas_image.width * canvas_image.height, get_particle_default_color(ParticleType::VOID));
+    // while (true) {
     auto data_holder = d_buffer.borrow_to_read();
+    // if (data_holder.seen) {
+    // std::this_thread::sleep_for(global::config.target_frame_time * 1s);
+    //     continue;
+    // }
+    // TODO: dangling reference, because seen is not busy
     auto &data = data_holder.get_data();
     particles_num = data.size();
     for (const auto &particle : data) {
@@ -32,7 +38,8 @@ void draw_particles() noexcept {
         assert(*pixels_offset < (size_t)grid_params.total);
         pixels[*pixels_offset] = particle.color;
     }
-
+    // break;
+    // }
     UpdateTexture(canvas_texture, pixels);
     DrawTexture(canvas_texture, 0, 0, WHITE);
 }
