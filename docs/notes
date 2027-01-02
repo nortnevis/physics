@@ -11,6 +11,7 @@ benches:
 mutex: up 400'000, then stuck
 lockfree: 8'000'000 2 fps
 no sync: up to 40'000'000 3 fps
+latest-triple: 30'000'000 fps
 
 ===================
 Circle traverse:
@@ -29,7 +30,7 @@ we write in multiple threads. Let's it be one for the start (figure out sync lat
 now we want reader to not read until a new data comes.
 reader has a prepareness flag.
     let's draw a sequence:
-w: b.load(relaxed) == false => skip
+w: b.load(relaxed) == false => hop
 r: b.store(release)
 w: b.load(relaxed) == true synchronizes-wtih reader, then bufs're ready to be swapped
 there's no
@@ -79,4 +80,121 @@ m: echange
 m: acquire (see changes from reader and writer)
 
 but if reader stores true to read flag, then it does with release. And fence with acquire after relaxed while loop, checking for false ready flag. after fence we always guarantee, that ready is false
+===================
+struct semaphore {
+    // TODO: delete copy and move ctors
+    semaphore(std::atomic_bool &f) : flag(f) {
+        while (flag.exchange(true, std::memory_order::relaxed))
+            ;
+        std::atomic_thread_fence(std::memory_order::acquire);
+    }
+    ~semaphore() { flag.store(false, std::memory_order::release); }
+
+  private:
+    std::atomic_bool &flag;
+};
+
+struct DoubleBuffer {
+    // Reader func
+    void wait() {
+        while (ready_to_swap.load(std::memory_order::relaxed))
+            ;
+        std::atomic_thread_fence(std::memory_order::acquire);
+    }
+
+    // Reader func
+    void notify() { ready_to_swap.store(true, std::memory_order::release); }
+
+    semaphore claim_wo_data() { return (appflag); }
+
+    // Writer func
+    void try2swap() {
+        if (!ready_to_swap.load(std::memory_order::relaxed)) {
+            return;
+        }
+        std::atomic_thread_fence(std::memory_order::acquire);
+        if (wo_data.size() > ro_data.size()) {
+            ro_data.insert(ro_data.end(), wo_data.begin() + ro_data.size(), wo_data.end());
+        } else if (wo_data.size() < ro_data.size()) {
+            ro_data.erase(ro_data.begin() + wo_data.size(), ro_data.end());
+        }
+        assert(wo_data.size() == ro_data.size());
+        std::swap(ro_data, wo_data);
+        std::atomic_thread_fence(std::memory_order::release);
+        ready_to_swap.store(false, std::memory_order::relaxed);
+    }
+
+    // Handler func
+    void modify_wo_data() {
+        while (ready_to_swap.load(std::memory_order::relaxed))
+            ;
+        auto guard = claim_wo_data();
+        try {
+            wo_data.append_range(std::move(to_append));
+        } catch (const std::exception &e) {
+            auto trace = std::stacktrace::current(0);
+            std::println("Exception: {}", e.what());
+            std::println("Stack trace:\n{}", std::to_string(trace));
+        }
+        to_append.clear();
+    }
+
+    std::vector<Particle> ro_data{};
+    std::vector<Particle> wo_data{};
+    std::vector<Particle> to_append{};
+
+  private:
+    std::atomic_bool appflag = false;
+    std::atomic_bool ready_to_swap = false;
+};
+====================
+
+Схема:
+Нужна информация о том, какой буфер используется и в каком он состоянии.
+состояние можно кодировать в индексе.
+Также нужно следить за старостью данных.
+
+Read stuck:			| Write stuck
+
+read buf[2]			| read_buf[1]
+write buf[1]		| write buf[2]
+-
+read buf[0] stuck	| write buf[0] stuck
+write buf[2]		| read buf[2]
+-
+write buf[1] hop	| write buf[0] unstuck
+read buf[0] unstuck	| can't hop, because no new data
+-
+write buf[2]		| write buf[1] 
+read buf[1]			| read buf[0]
+-
+
+So, we check other atomic id and hop him to next id. use mod operation to loop numbers
+
+We need to introduce hopping barier. Maybe flag is used for direction.
+If reader stucks, then direction changes by writer.
+If writer stucks, then we wait on reader.
+
+void reader_loop() {
+	
+}
+
+void writer_loop() {
+	auto buf = borrow_to_write();
+	// modify buf.data
+	// dtor of buffer is changing flags
+}
+
+void modifier_loop() {
+
+}
+
+
+
+//////////////////////////////
+
+3-1=2, 2+2=4
+4 > 3;
+
+gg
 
